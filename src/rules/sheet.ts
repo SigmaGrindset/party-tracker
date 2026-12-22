@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Op } from "./apply";
 
 export type Refill = "short" | "long" | "half";
 
@@ -75,3 +76,14 @@ export const sheetSchema: z.ZodType<Sheet> = z.object({
     .max(MAX_ROWS)
     .refine((rows) => noRepeats(rows.map((t) => t.key)) && noRepeats(rows.map((t) => t.name.toLowerCase()))),
 });
+
+const key = z.string().min(1).max(MAX_NAME);
+const id = z.uuid();
+
+export const opSchema: z.ZodType<Op> = z.discriminatedUnion("type", [
+  z.object({ id, type: z.literal("use"), key }),
+  z.object({ id, type: z.literal("harness"), slotKey: key }),
+  z.object({ id, type: z.literal("rest"), rest: z.enum(["short", "long"]) }),
+  z.object({ id, type: z.literal("adjust"), by: z.record(key, z.number().int().min(-99).max(99)) }),
+  z.object({ id, type: z.literal("edit"), base: z.number().int().min(1), sheet: sheetSchema }),
+]);
