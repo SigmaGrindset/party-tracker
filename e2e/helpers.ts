@@ -38,3 +38,17 @@ export async function expectNoSidewaysScroll(page: Page) {
   const [content, screen] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
   expect(content).toBeLessThanOrEqual(screen);
 }
+
+/** Checks how many uses a row shows, by its Use button. */
+export const expectLeft = (page: Page, name: string, left: number) =>
+  expect(
+    page.getByRole("button", { name: left ? `Use ${name}, ${left} left` : `${name}: None left`, exact: true }),
+  ).toBeVisible();
+
+export const use = (page: Page, name: string) =>
+  page.getByRole("button", { name: new RegExp(`^(Use ${name},|${name}: None left)`) });
+
+export const said = (page: Page, text: string) => expect(page.getByRole("status")).toHaveText(text);
+
+/** Waits until everything tapped so far is on the server. */
+export const expectSaved = (page: Page) => expect(page.locator(".saved")).toHaveText("Saved");
