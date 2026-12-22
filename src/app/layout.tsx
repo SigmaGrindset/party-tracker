@@ -9,7 +9,7 @@ const head = Grenze({ subsets: ["latin", "latin-ext"], weight: ["500", "600"], v
 const text = Alegreya_Sans({ subsets: ["latin", "latin-ext"], weight: ["400", "500", "700"], variable: "--font-text" });
 
 export const metadata: Metadata = {
-  title: "Party Tracker",
+  title: "Tiny Hut",
   description: "Your spell slots, hit dice and abilities, right where you left them.",
 };
 

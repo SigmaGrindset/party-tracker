@@ -2,7 +2,8 @@ import { expect, expectNoSidewaysScroll, logIn, test } from "./helpers";
 
 test("logged out, you see the login page", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Party Tracker" })).toBeVisible();
+  await expect(page).toHaveTitle("Tiny Hut");
+  await expect(page.getByRole("heading", { name: "Tiny Hut" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Log in with Google" })).toBeVisible();
   await expectNoSidewaysScroll(page);
 });

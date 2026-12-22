@@ -5,7 +5,7 @@ const DAY = 24 * 60 * 60;
 
 export const authOptions = () =>
   ({
-    appName: "Party Tracker",
+    appName: "Tiny Hut",
     database: getPool(),
     socialProviders: {
       google: {
