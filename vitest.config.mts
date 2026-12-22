@@ -7,5 +7,5 @@ Object.assign(process.env, parseEnv(readFileSync(".env.test", "utf8")));
 
 export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-  test: { include: ["src/**/*.test.ts"], globalSetup: "./vitest.setup-db.ts" },
+  test: { include: ["{src,scripts}/**/*.test.ts"], globalSetup: "./vitest.setup-db.ts" },
 });
