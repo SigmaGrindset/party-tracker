@@ -56,3 +56,20 @@ test("two rows of slots don't touch at high levels", async ({ page, context }, i
   const below = (await page.getByRole("heading", { name: "Level 6" }).boundingBox())!;
   expect(below.y - (above.y + above.height)).toBeGreaterThanOrEqual(16);
 });
+
+test("moons and Use buttons line up at every window size", async ({ page, context }, info) => {
+  test.skip(info.project.name === "phone", "one slot per row there");
+  // Level 9 has the most columns that fit on one line, and nine hit dice.
+  await logIn(context, { ...zoro(), level: 9 });
+  await page.goto("/");
+  await expectLeft(page, "Level 5", 1);
+  for (const width of [641, 700, 760, 981, 1009, 1100, 1200, 1366, 1920]) {
+    await page.setViewportSize({ width, height: 768 });
+    const uneven = await page.evaluate(() => {
+      const lines = (nodes: Iterable<Element>) => new Set([...nodes].map((e) => Math.round(e.getBoundingClientRect().top))).size;
+      const problems = [...document.querySelectorAll(".pips")].filter((p) => lines(p.querySelectorAll("svg")) > 1).length;
+      return { rowsThatWrap: problems, buttonHeights: lines(document.querySelectorAll(".slot .use")) };
+    });
+    expect(uneven, `${width} px wide`).toEqual({ rowsThatWrap: 0, buttonHeights: 1 });
+  }
+});
