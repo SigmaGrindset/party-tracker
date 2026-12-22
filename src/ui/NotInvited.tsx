@@ -1,19 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import { logInWithGoogle, logOut } from "@/client/login";
+import { useLeaving } from "./use-leaving";
+
+const switchAccount = async () => (await logOut()) && (await logInWithGoogle());
 
 export function NotInvited({ email }: { email: string }) {
-  const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
-
-  async function switchAccount() {
-    setBusy(true);
-    setFailed(false);
-    if ((await logOut()) && (await logInWithGoogle())) return;
-    setBusy(false);
-    setFailed(true);
-  }
+  const { start, busy, failed } = useLeaving(switchAccount);
 
   return (
     <main className="front" data-at="front">
@@ -23,7 +16,7 @@ export function NotInvited({ email }: { email: string }) {
           You&apos;re logged in as {email}, but this account doesn&apos;t have a character here.
         </p>
         {failed && <p className="oops" role="alert">That didn&apos;t go through. Try again.</p>}
-        <button className="gold" onClick={switchAccount} disabled={busy}>
+        <button className="gold" onClick={start} disabled={busy}>
           Use another account
         </button>
       </div>

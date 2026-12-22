@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest"
 import { zoro } from "@/rules/cleric";
 import { addCharacter } from "@/server/characters";
 import { getPool } from "@/server/db";
+import { getAuth } from "@/server/auth";
 import { ownerEmail } from "@/server/owner";
 import { loginCookies } from "../../../e2e/login";
 import * as notes from "./notes/route";
@@ -87,6 +88,12 @@ test.each<[string, unknown]>([
   ["not text", save(5)],
 ])("bad notes are refused: %s", async (_, body) => {
   expect((await putNotes(as.me, body)).status).toBe(400);
+});
+
+test("a login that took too long ends on our own page, not the login library's", async () => {
+  const reply = await getAuth().handler(new Request("http://localhost:3100/api/auth/callback/google?code=x&state=forgotten"));
+  expect(reply.status).toBe(302);
+  expect(reply.headers.get("location")).toMatch(/^(http:\/\/localhost:3100)?\/\?error=/);
 });
 
 test("using the app keeps you logged in for another 90 days", async () => {

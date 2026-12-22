@@ -14,6 +14,8 @@ export const authOptions = () =>
         prompt: "select_account",
       },
     },
+    // Where a login ends that Google or the browser gave up on. The login page says it didn't go through.
+    onAPIError: { errorURL: "/" },
     // You stay logged in for 90 days after you last used the app.
     session: { expiresIn: 90 * DAY, updateAge: DAY },
   }) satisfies BetterAuthOptions;

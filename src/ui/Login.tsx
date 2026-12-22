@@ -1,20 +1,11 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
 import { logInWithGoogle } from "@/client/login";
+import { useLeaving } from "./use-leaving";
 
 export function Login() {
-  const [failed, setFailed] = useState(useSearchParams().has("error"));
-  const [busy, setBusy] = useState(false);
-
-  async function start() {
-    setBusy(true);
-    setFailed(false);
-    if (await logInWithGoogle()) return;
-    setBusy(false);
-    setFailed(true);
-  }
+  const { start, busy, failed } = useLeaving(logInWithGoogle, useSearchParams().has("error"));
 
   return (
     <main className="front" data-at="front">

@@ -46,3 +46,15 @@ test("the castle is behind the page, with the right picture for the screen", asy
   const source = await picture.evaluate((img: HTMLImageElement) => img.currentSrc);
   expect(source).toContain(info.project.name === "phone" ? "twilight-tall" : "twilight-wide");
 });
+
+test("pressing Back from Google, the login button works again", async ({ page }) => {
+  // Stays on the page, so it can be brought back the way a browser does.
+  await page.route("**/api/auth/sign-in/social", (route) => route.fulfill({ json: { url: "#google" } }));
+  await page.goto("/");
+  const button = page.getByRole("button", { name: "Log in with Google" });
+  await button.click();
+  await expect(page).toHaveURL(/#google$/);
+  await expect(button).toBeDisabled();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect(button).toBeEnabled();
+});
