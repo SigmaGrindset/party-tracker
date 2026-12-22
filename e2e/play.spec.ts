@@ -1,5 +1,7 @@
+import { randomUUID } from "node:crypto";
 import { zoro } from "@/rules/cleric";
 import type { Sheet } from "@/rules/sheet";
+import { saveOp } from "@/server/characters";
 import { expect, expectLeft, expectNoSidewaysScroll, expectSaved, logIn, said, test, use } from "./helpers";
 
 const spent = (by: Record<string, number>, level = 8): Sheet => {
@@ -119,6 +121,23 @@ test("a tap on one device shows on the other when you go back to it", async ({ p
   await other.close();
 });
 
+test("undoing a long rest keeps what the other device used in the meantime", async ({ page, context }) => {
+  const email = await logIn(context);
+  await page.goto("/");
+  await expectLeft(page, "Channel Divinity", 2);
+  // This page doesn't know about it, since you haven't left it.
+  await saveOp(email, { id: randomUUID(), type: "use", key: "cd" });
+  await page.getByRole("button", { name: /^Long rest/ }).click();
+  await expectLeft(page, "Level 2", 3);
+  await expectSaved(page);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expectLeft(page, "Channel Divinity", 1);
+  await expectSaved(page);
+  await page.reload();
+  await expectLeft(page, "Channel Divinity", 1);
+  await expectLeft(page, "Level 2", 2);
+});
+
 test.describe("without a connection", () => {
   test.use({ allowErrors: true });
 
@@ -152,6 +171,19 @@ test.describe("without a connection", () => {
     await again.evaluate(() => localStorage.clear());
     await again.reload();
     await expectLeft(again, "Level 2", 1);
+  });
+
+  test("says when the newest numbers can't be loaded, and gets them when it can", async ({ page, context }) => {
+    const email = await logIn(context);
+    await page.goto("/");
+    await expectLeft(page, "Level 2", 2);
+    await saveOp(email, { id: randomUUID(), type: "use", key: "s2" });
+    await context.setOffline(true);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(page.getByText("Numbers may be old")).toBeVisible();
+    await context.setOffline(false);
+    await expectLeft(page, "Level 2", 1);
+    await expect(page.getByText("Numbers may be old")).toBeHidden();
   });
 
   test("logged out in the meantime, it offers to log in and keeps the tap", async ({ page, context }) => {

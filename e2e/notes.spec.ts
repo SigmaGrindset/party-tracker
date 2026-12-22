@@ -71,6 +71,25 @@ test.describe("on two devices", () => {
     await other.close();
   });
 
+  test("a save whose answer gets lost doesn't show the notes twice", async ({ page, context }) => {
+    await logIn(context);
+    let lost = 0;
+    await page.route("**/api/notes", async (route) => {
+      if (lost) return route.continue();
+      await route.fetch();
+      lost++;
+      await route.abort();
+    });
+    await page.goto("/");
+    const box = page.getByRole("textbox", { name: "Notes" });
+    await box.fill("Aid on the party");
+    await expect.poll(() => lost).toBe(1);
+    await box.fill("Aid on the party, 5 hours");
+    await expect(page.locator(".saved")).toHaveText("Saved", { timeout: 10_000 });
+    await page.reload();
+    await expect(box).toHaveValue("Aid on the party, 5 hours");
+  });
+
   test("notes typed without a connection are saved when it's back", async ({ page, context }) => {
     await logIn(context);
     await page.goto("/");
