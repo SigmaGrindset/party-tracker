@@ -11,7 +11,8 @@ html{background:var(--void)}
 body{margin:0;color:var(--ink);font:400 17px/1.4 var(--text);min-height:100dvh;font-variant-numeric:lining-nums}
 h1,h2,h3,p{margin:0}
 button,input,select,textarea{font:inherit;color:inherit}
-button{cursor:pointer;background:none;border:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button{cursor:pointer;background:none;border:0;touch-action:manipulation}
+button,a,select{-webkit-tap-highlight-color:transparent}
 :focus-visible{outline:2px solid var(--ember);outline-offset:3px}
 svg{display:block}
 
@@ -31,8 +32,7 @@ body:has([data-at=app]) .veil,body:has([data-at=front]) .read{opacity:1}
 .front div{max-width:560px}
 .front h1{font:600 clamp(62px,9.4vw,128px)/.86 var(--title);color:var(--moon);letter-spacing:-.005em;text-shadow:0 2px 34px rgba(11,10,34,.55)}
 .front p{font-size:clamp(19px,1.7vw,22px);line-height:1.4;margin:22px 0 30px;max-width:25em;color:#EDE3F1;text-shadow:0 1px 14px rgba(11,10,34,.8)}
-.gold{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-height:46px;padding:0 20px;border-radius:7px;background:linear-gradient(#FFF7E2,#F0DCAE);color:#221A3E;font:600 19px/1 var(--head);box-shadow:inset 0 0 0 1px rgba(255,255,255,.7),inset 0 0 0 3px rgba(150,112,60,.22),0 6px 22px rgba(6,5,22,.45);transition:filter .15s,transform .15s}
-.gold:active{transform:translateY(1px)}
+.gold{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-height:46px;padding:0 20px;border-radius:7px;background:linear-gradient(#FFF7E2,#F0DCAE);color:#221A3E;font:600 19px/1 var(--head);box-shadow:inset 0 0 0 1px rgba(255,255,255,.7),inset 0 0 0 3px rgba(150,112,60,.22),0 6px 22px rgba(6,5,22,.45)}
 .front .gold{min-height:58px;padding:0 28px;font-size:22px}
 .fine{display:flex;align-items:center;width:fit-content;min-height:44px;margin-top:10px;color:#EDE3F1;text-underline-offset:4px;text-decoration-color:var(--gild);text-shadow:0 1px 14px rgba(11,10,34,.8)}
 
@@ -56,7 +56,7 @@ body:has([data-at=app]) .veil,body:has([data-at=front]) .read{opacity:1}
 .saved{display:flex;align-items:center;gap:7px;min-height:34px;padding:0 13px 0 11px;border-radius:17px;background:rgba(16,13,42,.62);color:#DCD2EA;font-size:16px;align-self:flex-end;margin-bottom:5px}
 .saved:before{content:"";width:8px;height:8px;border-radius:50%;background:#A8E0B4}
 .saved.busy:before{background:var(--ember)}
-.quiet{min-height:44px;padding:0 17px;border-radius:7px;background:rgba(16,13,42,.78);box-shadow:inset 0 0 0 1px var(--gild);font:600 18px/1 var(--head);color:var(--moon);transition:background .15s}
+.quiet{min-height:44px;padding:0 17px;border-radius:7px;background:rgba(16,13,42,.78);box-shadow:inset 0 0 0 1px var(--gild);font:600 18px/1 var(--head);color:var(--moon)}
 
 .me{width:44px;height:44px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#7A5C9C,#3B2B66);box-shadow:inset 0 0 0 1px var(--gild);font:600 20px/1 var(--head);color:var(--moon)}
 .menu{position:absolute;right:20px;top:calc(100% - 14px);z-index:6;width:250px;padding:18px;border-radius:9px;background:#221B49;box-shadow:inset 0 0 0 1px var(--hair),0 18px 44px rgba(4,3,18,.7)}
@@ -73,8 +73,7 @@ body:has([data-at=app]) .veil,body:has([data-at=front]) .read{opacity:1}
 .panel h2{font:600 25px/1 var(--head);color:var(--moon);margin-bottom:12px}
 .count{font:500 17px/1.2 var(--text);color:var(--soft);white-space:nowrap}
 .count b{font:600 1.2em/1 var(--head);color:var(--ink)}
-.use{min-width:86px;min-height:44px;padding:0 16px;border-radius:7px;background:rgba(251,239,207,.09);box-shadow:inset 0 0 0 1px var(--gild);font:600 20px/1 var(--head);color:var(--moon);transition:background .15s,color .15s,transform .1s}
-.use:active{transform:translateY(1px)}
+.use{min-width:86px;min-height:44px;padding:0 16px;border-radius:7px;background:rgba(251,239,207,.09);box-shadow:inset 0 0 0 1px var(--gild);font:600 20px/1 var(--head);color:var(--moon)}
 .use.none{background:none;box-shadow:inset 0 0 0 1px var(--hair);color:#A89CBD;font-size:17px;padding:0 8px}
 
 .pips{--gap:5px;--size:27px;display:flex;flex-wrap:wrap;gap:var(--gap)}
@@ -125,7 +124,7 @@ body:has([data-at=app]) .veil,body:has([data-at=front]) .read{opacity:1}
 .foot{position:sticky;bottom:0;z-index:4;background:linear-gradient(180deg,rgba(11,10,34,0),rgba(11,10,34,.90) 42%);padding:26px 0 16px}
 .foot .in{display:flex;align-items:center;gap:12px}
 #msg{flex:1;min-height:44px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font:500 19px/1.2 var(--head);color:var(--ember)}
-.act{display:flex;align-items:center;gap:12px;min-height:58px;padding:6px 20px 6px 15px;border-radius:9px;background:#241C4E;box-shadow:inset 0 0 0 1px var(--hair),0 8px 20px rgba(4,3,18,.4);text-align:left;transition:background .15s}
+.act{display:flex;align-items:center;gap:12px;min-height:58px;padding:6px 20px 6px 15px;border-radius:9px;background:#241C4E;box-shadow:inset 0 0 0 1px var(--hair),0 8px 20px rgba(4,3,18,.4);text-align:left}
 
 .act svg{width:30px;height:30px;color:var(--moon);flex:none}
 .act b{display:block;font:600 20px/1.1 var(--head);color:var(--moon)}
@@ -200,4 +199,17 @@ body:has([data-at=app]) .veil,body:has([data-at=front]) .read{opacity:1}
  .num button:hover{background:rgba(251,239,207,.13)}
  .danger:hover{background:rgba(233,147,156,.16)}
 }
+/* Pressed: lights up at once and fades slowly, so it's still visible when the finger lifts. After the hover styles, so it wins */
+button,select,.quiet,.fine,.paper p a{transition:background-color .45s,color .45s,box-shadow .45s,filter .45s}
+.act b,.act svg,.act span{transition:color .45s}
+@media(hover:hover){button:hover,select:hover,.quiet:hover,.act:hover *{transition-duration:.15s}}
+button:active,select:active,.quiet:active,.fine:active,.paper p a:active,.act:active *{transition-duration:0s}
+.use:active,.quiet:active,.act:active,.num button:active{background-color:var(--moon);color:#221A3E}
+.act:active *{color:#221A3E}
+.use.none:active{background-color:rgba(251,239,207,.30);color:var(--ink)}
+.me:active{box-shadow:inset 0 0 0 22px var(--moon);color:#221A3E}
+.gold:active{filter:brightness(.80) saturate(1.7)}
+.danger:active{background-color:var(--rose);color:#2A0F1C}
+.more select:active{background-color:#4A3C7C}
+.fine:active,.paper p a:active{border-radius:3px;background-color:rgba(251,239,207,.28);box-shadow:0 0 0 7px rgba(251,239,207,.28)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.waking,.saved.saving{opacity:1}}
