@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { logInWithGoogle } from "@/client/login";
 import { useLeaving } from "./use-leaving";
@@ -16,6 +17,9 @@ export function Login() {
         <button className="gold" onClick={start} disabled={busy}>
           Log in with Google
         </button>
+        <Link className="fine" href="/privacy">
+          Privacy
+        </Link>
       </div>
     </main>
   );

@@ -34,6 +34,16 @@ body:has([data-at=app]) .veil,body:has([data-at=front]) .read{opacity:1}
 .gold{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-height:46px;padding:0 20px;border-radius:7px;background:linear-gradient(#FFF7E2,#F0DCAE);color:#221A3E;font:600 19px/1 var(--head);box-shadow:inset 0 0 0 1px rgba(255,255,255,.7),inset 0 0 0 3px rgba(150,112,60,.22),0 6px 22px rgba(6,5,22,.45);transition:filter .15s,transform .15s}
 .gold:active{transform:translateY(1px)}
 .front .gold{min-height:58px;padding:0 28px;font-size:22px}
+.fine{display:flex;align-items:center;width:fit-content;min-height:44px;margin-top:10px;color:#EDE3F1;text-underline-offset:4px;text-decoration-color:var(--gild);text-shadow:0 1px 14px rgba(11,10,34,.8)}
+
+/* privacy */
+.paper{width:100%;max-width:760px;margin:auto;padding:clamp(40px,9vh,110px) 20px 40px}
+.paper h1{font:600 clamp(58px,8vw,92px)/.9 var(--title);color:var(--moon);text-shadow:0 3px 30px rgba(11,10,34,.75);margin-bottom:22px}
+.paper .panel h2{margin:22px 0 8px;text-wrap:balance}
+.paper ul{margin:0;padding-left:20px}
+.paper li+li{margin-top:6px}
+.paper .count{margin-top:22px;white-space:normal}
+.paper .quiet{display:inline-flex;align-items:center;margin-top:18px;text-decoration:none}
 
 /* header */
 .in{width:100%;max-width:1200px;margin:auto;padding:0 20px}
@@ -148,6 +158,7 @@ body:has([data-at=app]) .veil,body:has([data-at=front]) .read{opacity:1}
  .front{align-items:stretch;justify-content:center;padding:6vh 22px 5vh;text-align:center}
  .front div{display:flex;flex-direction:column;align-items:center}
  .front p{margin:auto auto 18px;font-size:19px;max-width:17em}
+ .paper{padding-top:138px}
  .scene .read{background:linear-gradient(180deg,rgba(11,10,34,.40),transparent 26%,transparent 62%,rgba(11,10,34,.80) 84%)}
  .scene img{object-position:50% 50%}
  body:has([data-at=app]) .scene img{transform:translateY(-12%)}

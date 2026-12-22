@@ -8,6 +8,28 @@ test("logged out, you see the login page", async ({ page }) => {
   await expectNoSidewaysScroll(page);
 });
 
+test("the login page leads to the privacy page and back", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Privacy" }).click();
+  await page.waitForURL("**/privacy");
+  await expect(page).toHaveTitle("Privacy | Tiny Hut");
+  await expect(page.getByRole("heading", { name: "Privacy", exact: true })).toBeVisible();
+  for (const kept of ["your email address", "your IP address", "numbers and notes", "Neon database in Frankfurt"]) {
+    await expect(page.getByText(kept)).toBeVisible();
+  }
+  await expectNoSidewaysScroll(page);
+  await page.getByRole("link", { name: "Back to Tiny Hut" }).click();
+  await expect(page.getByRole("button", { name: "Log in with Google" })).toBeVisible();
+});
+
+test("the links on the front pages are easy to tap", async ({ page }) => {
+  for (const [path, name] of [["/", "Privacy"], ["/privacy", "Back to Tiny Hut"]]) {
+    await page.goto(path);
+    const box = await page.getByRole("link", { name }).boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+  }
+});
+
 test("the login button goes to Google and lets you pick an account", async ({ page }) => {
   await page.route("https://accounts.google.com/**", (route) => route.fulfill({ body: "Google" }));
   await page.goto("/");
