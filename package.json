@@ -9,7 +9,7 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "next build && playwright test"
   },
   "dependencies": {
     "@vercel/functions": "4.0.7",

@@ -45,7 +45,7 @@ export function harnessChoices(sheet: Sheet): { ok: true; slots: Tracker[] } | {
   return slots.length ? { ok: true, slots } : refuse("No spent slot it can give back");
 }
 
-function useOne(sheet: Sheet, key: string): Result {
+function spendOne(sheet: Sheet, key: string): Result {
   const row = sheet.trackers.find((t) => t.key === key);
   if (!row) return refuse("That row isn't there any more");
   if (row.effect === "harness") {
@@ -62,7 +62,7 @@ function useOne(sheet: Sheet, key: string): Result {
   };
 }
 
-function useHarness(sheet: Sheet, slotKey: string): Result {
+function spendHarness(sheet: Sheet, slotKey: string): Result {
   const choices = harnessChoices(sheet);
   if (!choices.ok) return choices;
   const slot = choices.slots.find((t) => t.key === slotKey);
@@ -94,9 +94,9 @@ function takeRest(sheet: Sheet, rest: "short" | "long"): Result {
 export function applyOp(sheet: Sheet, change: Change): Result {
   switch (change.type) {
     case "use":
-      return useOne(sheet, change.key);
+      return spendOne(sheet, change.key);
     case "harness":
-      return useHarness(sheet, change.slotKey);
+      return spendHarness(sheet, change.slotKey);
     case "rest":
       return takeRest(sheet, change.rest);
     case "adjust": {

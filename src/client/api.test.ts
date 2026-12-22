@@ -9,7 +9,7 @@ const loaded = { id: "c1", version: 7, sheet, notes: "", notesVersion: 1, recent
 
 /** Answers each request in turn. "down" is a network failure. */
 function answers(...replies: ([number, unknown] | "down")[]) {
-  const fake = vi.fn(async (_url: string, _init?: RequestInit) => {
+  const fake = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => {
     const next = replies.shift()!;
     if (next === "down") throw new TypeError("Failed to fetch");
     return new Response(typeof next[1] === "string" ? next[1] : JSON.stringify(next[1]), { status: next[0] });
