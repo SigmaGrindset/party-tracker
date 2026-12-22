@@ -45,7 +45,7 @@ export const MAX_NAME = 40;
 export const MAX_ROWS = 60;
 
 export const maxOf = (t: Tracker, level: number): number => t.typed ?? t.byLevel?.[level - 1] ?? 0;
-export const leftOf = (t: Tracker, level: number): number => maxOf(t, level) - t.spent;
+export const leftOf = (t: Tracker, level: number): number => Math.max(0, maxOf(t, level) - t.spent);
 
 const name = z.string().max(MAX_NAME).refine((s) => s.trim() !== "");
 const total = z.number().int().min(0).max(99);
