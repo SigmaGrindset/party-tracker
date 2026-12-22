@@ -17,6 +17,8 @@ test("the login page leads to the privacy page and back", async ({ page }) => {
   for (const kept of ["your email address", "your IP address", "numbers and notes", "Neon database in Frankfurt"]) {
     await expect(page.getByText(kept)).toBeVisible();
   }
+  const contact = page.getByRole("link", { name: "open an issue on GitHub" });
+  await expect(contact).toHaveAttribute("href", "https://github.com/SigmaGrindset/party-tracker/issues");
   await expectNoSidewaysScroll(page);
   await page.getByRole("link", { name: "Back to Tiny Hut" }).click();
   await expect(page.getByRole("button", { name: "Log in with Google" })).toBeVisible();

@@ -42,6 +42,7 @@ body:has([data-at=app]) .veil,body:has([data-at=front]) .read{opacity:1}
 .paper .panel h2{margin:22px 0 8px;text-wrap:balance}
 .paper ul{margin:0;padding-left:20px}
 .paper li+li{margin-top:6px}
+.paper p a{color:var(--moon);text-underline-offset:3px}
 .paper .count{margin-top:22px;white-space:normal}
 .paper .quiet{display:inline-flex;align-items:center;margin-top:18px;text-decoration:none}
 

@@ -39,8 +39,9 @@ export default function PrivacyPage() {
         </p>
         <h2>Deleting it</h2>
         <p>
-          Ask the person who invited you, or write to the address on Google&apos;s login screen, and everything above
-          gets deleted.
+          Ask the person who invited you, or{" "}
+          <a href="https://github.com/SigmaGrindset/party-tracker/issues">open an issue on GitHub</a>, and everything
+          above gets deleted.
         </p>
         <p className="count">Last changed on 22 December 2026</p>
       </div>
