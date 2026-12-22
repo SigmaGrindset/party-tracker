@@ -1,17 +1,16 @@
 import type { PoolClient } from "pg";
-import { applyOp, type Op } from "@/rules/apply";
+import type { Op, Undo } from "@/rules/apply";
+import { saveChange, saveNotesOn, type NotesSave, type StoredNotes, type StoredNumbers } from "@/rules/saving";
 import type { Loaded, Sheet } from "@/rules/sheet";
 import { getPool } from "./db";
-
-const KEPT_OPS = 50;
-const CHANGED_ELSEWHERE =
-  "These numbers changed on your other device, so I loaded the new ones. Your edit wasn't saved.";
 
 export interface SavedOp {
   saved: boolean;
   reason?: string;
   version: number;
   sheet: Sheet;
+  /** How this change will be undone. */
+  undo?: Undo;
 }
 
 export interface SavedNotes {
@@ -39,7 +38,8 @@ async function inTransaction<T>(work: (client: PoolClient) => Promise<T>): Promi
 
 export async function loadCharacter(email: string): Promise<Loaded | null> {
   const { rows } = await getPool().query<Loaded>(
-    `select id, version, sheet, notes, notes_version as "notesVersion", recent_ops as "recentOps"
+    `select id, version, sheet, notes, notes_version as "notesVersion", note_saves as "noteSaves",
+       recent_ops[greatest(1, cardinality(recent_ops) - 49):] as "recentOps"
      from characters where owner_email = $1`,
     [email.toLowerCase()],
   );
@@ -49,39 +49,42 @@ export async function loadCharacter(email: string): Promise<Loaded | null> {
 /** Applies one change to the newest numbers. A change that was already saved isn't applied again. */
 export function saveOp(email: string, op: Op): Promise<SavedOp | null> {
   return inTransaction(async (client) => {
-    const { rows } = await client.query<{ id: string; version: number; sheet: Sheet; recent_ops: string[] }>(
-      "select id, version, sheet, recent_ops from characters where owner_email = $1 for update",
+    const { rows } = await client.query<StoredNumbers>(
+      `select version, sheet, undos as done, recent_ops as "savedIds" from characters where owner_email = $1 for update`,
       [email.toLowerCase()],
     );
-    const row = rows[0];
-    if (!row) return null;
-    const { version, sheet } = row;
-
-    if (row.recent_ops.includes(op.id)) return { saved: true, version, sheet };
-    if (op.type === "edit" && op.base !== version) return { saved: false, reason: CHANGED_ELSEWHERE, version, sheet };
-
-    const result = applyOp(sheet, op);
-    if (!result.ok) return { saved: false, reason: result.reason, version, sheet };
-
-    await client.query(
-      "update characters set sheet = $2, version = $3, recent_ops = $4, updated_at = now() where id = $1",
-      [row.id, JSON.stringify(result.sheet), version + 1, [...row.recent_ops, op.id].slice(-KEPT_OPS)],
-    );
-    return { saved: true, version: version + 1, sheet: result.sheet };
+    if (!rows[0]) return null;
+    const { saved, reason, stored } = saveChange(rows[0], op);
+    if (stored !== rows[0]) {
+      await client.query(
+        `update characters set version = $2, sheet = $3, undos = $4, recent_ops = $5, updated_at = now()
+         where owner_email = $1`,
+        [email.toLowerCase(), stored.version, JSON.stringify(stored.sheet), JSON.stringify(stored.done), stored.savedIds],
+      );
+    }
+    const undo = stored.done.find((entry) => entry.id === op.id)?.undo;
+    return { saved, reason, version: stored.version, sheet: stored.sheet, undo };
   });
 }
 
-/** Saves the notes, unless they changed since the version this device started from. */
-export async function saveNotes(email: string, notes: string, base: number): Promise<SavedNotes | null> {
-  const { rows } = await getPool().query<{ notesVersion: number }>(
-    `update characters set notes = $2, notes_version = notes_version + 1, updated_at = now()
-     where owner_email = $1 and notes_version = $3 returning notes_version as "notesVersion"`,
-    [email.toLowerCase(), notes, base],
-  );
-  if (rows[0]) return { saved: true, notes, notesVersion: rows[0].notesVersion };
-  const current = await loadCharacter(email);
-  // When the text already matches, an earlier try was saved and only its reply got lost.
-  return current && { saved: current.notes === notes, notes: current.notes, notesVersion: current.notesVersion };
+/** Saves the notes, unless that would overwrite something this device hasn't seen. */
+export function saveNotes(email: string, save: NotesSave): Promise<SavedNotes | null> {
+  return inTransaction(async (client) => {
+    const { rows } = await client.query<StoredNotes>(
+      `select notes, notes_version as "notesVersion", note_saves as "noteSaves"
+       from characters where owner_email = $1 for update`,
+      [email.toLowerCase()],
+    );
+    if (!rows[0]) return null;
+    const { saved, stored } = saveNotesOn(rows[0], save);
+    if (stored !== rows[0]) {
+      await client.query(
+        "update characters set notes = $2, notes_version = $3, note_saves = $4, updated_at = now() where owner_email = $1",
+        [email.toLowerCase(), stored.notes, stored.notesVersion, stored.noteSaves],
+      );
+    }
+    return { saved, notes: stored.notes, notesVersion: stored.notesVersion };
+  });
 }
 
 export async function addCharacter(email: string, sheet: Sheet): Promise<"added" | "already there"> {

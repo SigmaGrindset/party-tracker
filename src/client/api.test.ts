@@ -5,7 +5,7 @@ import { loadCharacter, sendNotes, sendOp } from "./api";
 
 const op: Op = { id: "3f1c1a52-9f0e-4c53-9d0e-1c6a3f1f2b11", type: "use", key: "s1" };
 const sheet = zoro();
-const loaded = { id: "c1", version: 7, sheet, notes: "", notesVersion: 1, recentOps: [] };
+const loaded = { id: "c1", version: 7, sheet, notes: "", notesVersion: 1, recentOps: [], noteSaves: [] };
 
 /** Answers each request in turn. "down" is a network failure. */
 function answers(...replies: ([number, unknown] | "down")[]) {
@@ -52,22 +52,25 @@ test("a change the server can't read is dropped, so it doesn't block the ones af
 });
 
 test("loading", async () => {
-  answers([200, loaded], [401, {}], "down", [200, "<html>"]);
-  expect(await loadCharacter()).toEqual(loaded);
-  expect([await loadCharacter(), await loadCharacter(), await loadCharacter()]).toEqual([null, null, null]);
+  answers([200, loaded], [401, {}], [403, {}], [500, {}], "down", [200, "<html>"]);
+  expect(await loadCharacter()).toEqual({ kind: "loaded", loaded });
+  const kinds = [];
+  for (let i = 0; i < 5; i++) kinds.push((await loadCharacter()).kind);
+  expect(kinds).toEqual(["login", "login", "offline", "offline", "offline"]);
 });
 
 test("notes", async () => {
-  const fake = answers([200, { notesVersion: 2 }], [409, { notes: "theirs", notesVersion: 3 }], [401, {}], "down");
-  expect(await sendNotes("mine", 1)).toEqual({ kind: "saved", version: 2 });
-  expect(await sendNotes("mine", 1)).toEqual({ kind: "conflict", notes: "theirs", version: 3 });
-  expect(await sendNotes("mine", 1)).toEqual({ kind: "login" });
-  expect(await sendNotes("mine", 1)).toEqual({ kind: "offline" });
-  expect(JSON.parse(fake.mock.calls[0][1]!.body as string)).toEqual({ notes: "mine", base: 1 });
+  const save = { id: op.id, notes: "mine", base: 1, tried: [op.id] };
+  const fake = answers([200, { notes: "mine", notesVersion: 2 }], [409, { notes: "theirs", notesVersion: 3 }], [401, {}], "down");
+  expect(await sendNotes(save)).toEqual({ kind: "saved", notes: "mine", version: 2 });
+  expect(await sendNotes(save)).toEqual({ kind: "conflict", notes: "theirs", version: 3 });
+  expect(await sendNotes(save)).toEqual({ kind: "login" });
+  expect(await sendNotes(save)).toEqual({ kind: "offline" });
+  expect(JSON.parse(fake.mock.calls[0][1]!.body as string)).toEqual(save);
 });
 
 test("very long notes are still sent, since browsers block big saves that outlive the page", async () => {
-  const fake = answers([200, { notesVersion: 2 }]);
-  await sendNotes("š".repeat(40_000), 1);
+  const fake = answers([200, { notes: "", notesVersion: 2 }]);
+  await sendNotes({ id: op.id, notes: "š".repeat(40_000), base: 1, tried: [] });
   expect(fake.mock.calls[0][1]!.keepalive).toBe(false);
 });

@@ -37,6 +37,8 @@ export interface Loaded {
   notesVersion: number;
   /** Ids of the newest saved changes, so a device knows which of its waiting ones already arrived. */
   recentOps: string[];
+  /** The same for the notes. */
+  noteSaves: string[];
 }
 
 export const MAX_LEVEL = 20;
@@ -86,6 +88,6 @@ export const opSchema: z.ZodType<Op> = z.discriminatedUnion("type", [
   z.object({ id, type: z.literal("use"), key }),
   z.object({ id, type: z.literal("harness"), slotKey: key }),
   z.object({ id, type: z.literal("rest"), rest: z.enum(["short", "long"]) }),
-  z.object({ id, type: z.literal("adjust"), by: z.record(key, z.number().int().min(-99).max(99)) }),
   z.object({ id, type: z.literal("edit"), base: z.number().int().min(1), sheet: sheetSchema }),
+  z.object({ id, type: z.literal("undo"), of: id }),
 ]);

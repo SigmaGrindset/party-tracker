@@ -1,14 +1,21 @@
 import { z } from "zod";
+import { MAX_TRIED, type NotesSave } from "@/rules/saving";
 import type { Loaded } from "@/rules/sheet";
 import type { NotesResult } from "./api";
 import { FIRST_RETRY, LONGEST_RETRY, type SafeStorage, type SaveState } from "./tracker-store";
 
 const PAUSE = 1_000;
 const DIVIDER = "\n\n--- From your other device ---\n";
-const unsavedSchema = z.object({ text: z.string(), base: z.number() });
+const unsavedSchema = z.object({
+  text: z.string(),
+  base: z.number(),
+  tried: z.array(z.string()),
+  /** The save that already carried exactly this text, if there was one. */
+  sent: z.string().nullable(),
+});
 
 interface Deps {
-  send(notes: string, base: number): Promise<NotesResult>;
+  send(save: NotesSave): Promise<NotesResult>;
   storage: SafeStorage;
 }
 
@@ -23,6 +30,9 @@ export class NotesStore {
   private saved: string;
   /** The version the text here was written on top of. */
   private base: number;
+  /** Saves since then without an answer. Any of them may have arrived, and the text here includes them all. */
+  private tried: string[] = [];
+  private last: { id: string; text: string } | null = null;
   private snapshot: NotesSnapshot;
   private readonly first: NotesSnapshot;
   private readonly key: string;
@@ -32,12 +42,23 @@ export class NotesStore {
   private retryIn = FIRST_RETRY;
   private sending: Promise<void> | null = null;
 
-  constructor(start: Pick<Loaded, "id" | "notes" | "notesVersion">, private readonly deps: Deps) {
+  constructor(start: Pick<Loaded, "id" | "notes" | "notesVersion" | "noteSaves">, private readonly deps: Deps) {
     this.key = `tracker-notes:${start.id}`;
-    this.saved = start.notes;
+    this.text = this.saved = start.notes;
+    this.base = start.notesVersion;
     const unsaved = this.readUnsaved();
-    this.text = unsaved?.text ?? start.notes;
-    this.base = unsaved?.base ?? start.notesVersion;
+    if (unsaved) {
+      const { text, base, tried, sent } = unsaved;
+      if (text === start.notes || (sent && start.noteSaves.includes(sent))) {
+        // It did arrive, just before the app was closed.
+        this.keepUnsaved();
+      } else {
+        this.text = text;
+        this.base = base;
+        this.tried = tried;
+        this.last = sent ? { id: sent, text } : null;
+      }
+    }
     this.first = { text: start.notes, saveState: "saved" };
     this.snapshot = { text: this.text, saveState: this.isSaved() ? "saved" : "saving" };
   }
@@ -81,14 +102,14 @@ export class NotesStore {
   }
 
   private isSaved(): boolean {
-    return this.text === this.saved;
+    return this.text === this.saved && this.tried.length === 0;
   }
 
   private async sendAll(): Promise<void> {
     clearTimeout(this.retry);
     while (!this.isSaved()) {
-      const sent = this.text;
-      const result = await this.deps.send(sent, this.base);
+      const sent = this.nextSave();
+      const result = await this.deps.send(sent);
       if (result.kind === "offline") {
         this.retry = setTimeout(() => void this.flush(), this.retryIn);
         this.retryIn = Math.min(this.retryIn * 2, LONGEST_RETRY);
@@ -97,11 +118,13 @@ export class NotesStore {
       if (result.kind === "login") return this.show("login");
 
       this.base = result.version;
-      if (result.kind === "saved") {
-        this.saved = sent;
-      } else {
-        this.saved = result.notes;
-        this.text = keepBoth(this.text, result.notes);
+      this.saved = result.notes;
+      this.tried = [];
+      this.last = null;
+      if (result.notes !== sent.notes) {
+        // The other device wrote something. If this text is in there already, that's the whole story.
+        const included = result.kind === "saved" && this.text === sent.notes;
+        this.text = included ? result.notes : keepBoth(this.text, result.notes);
       }
       this.keepUnsaved();
       this.retryIn = FIRST_RETRY;
@@ -110,6 +133,16 @@ export class NotesStore {
       if (this.pause) return;
     }
     this.show("saved");
+  }
+
+  /** The same text keeps its id, so sending it again counts once. */
+  private nextSave(): NotesSave {
+    if (this.last?.text !== this.text) {
+      this.last = { id: crypto.randomUUID(), text: this.text };
+      this.tried = [...this.tried, this.last.id].slice(-MAX_TRIED);
+    }
+    this.keepUnsaved();
+    return { id: this.last.id, notes: this.text, base: this.base, tried: this.tried };
   }
 
   private show(saveState: SaveState): void {
@@ -127,8 +160,10 @@ export class NotesStore {
 
   private keepUnsaved(): void {
     try {
-      if (this.isSaved()) this.deps.storage.removeItem(this.key);
-      else this.deps.storage.setItem(this.key, JSON.stringify({ text: this.text, base: this.base }));
+      if (this.isSaved()) return this.deps.storage.removeItem(this.key);
+      const { text, base, tried, last } = this;
+      const sent = last?.text === text ? last.id : null;
+      this.deps.storage.setItem(this.key, JSON.stringify({ text, base, tried, sent }));
     } catch {}
   }
 }

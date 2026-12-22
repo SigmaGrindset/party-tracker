@@ -1,31 +1,35 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { applyOp, type Op } from "@/rules/apply";
+import type { Change, Op } from "@/rules/apply";
 import { zoro } from "@/rules/cleric";
+import { saveChange, type StoredNumbers } from "@/rules/saving";
 import { leftOf, type Loaded, type Sheet } from "@/rules/sheet";
-import { TrackerStore, type SendResult } from "./tracker-store";
+import { TrackerStore, type LoadResult, type SendResult } from "./tracker-store";
 
 const left = (sheet: Sheet, key: string) => leftOf(sheet.trackers.find((t) => t.key === key)!, sheet.level);
 
-/** Behaves like the real server: applies each id once and counts versions. */
+/** Keeps the numbers in memory instead of a database. The rules are the real server's. */
 class FakeServer {
-  sheet = zoro();
-  version = 1;
+  stored: StoredNumbers = { sheet: zoro(), version: 1, done: [], savedIds: [] };
   mode: "up" | "offline" | "login" | "loses replies" = "up";
   sent: Op[] = [];
   loads = 0;
-  private seen = new Set<string>();
 
-  loaded = (): Loaded => ({ id: "c1", version: this.version, sheet: this.sheet, notes: "", notesVersion: 1, recentOps: [...this.seen] });
+  get sheet() {
+    return this.stored.sheet;
+  }
+  get version() {
+    return this.stored.version;
+  }
+
+  loaded = (): Loaded => ({
+    id: "c1", version: this.version, sheet: this.sheet, notes: "", notesVersion: 1, recentOps: this.stored.savedIds, noteSaves: [],
+  });
 
   apply(op: Op): SendResult {
-    if (this.seen.has(op.id)) return { kind: "saved", version: this.version, sheet: this.sheet };
-    const old = op.type === "edit" && op.base !== this.version;
-    const result = old ? ({ ok: false, reason: "changed elsewhere" } as const) : applyOp(this.sheet, op);
-    if (!result.ok) return { kind: "refused", reason: result.reason, version: this.version, sheet: this.sheet };
-    this.seen.add(op.id);
-    this.sheet = result.sheet;
-    this.version++;
-    return { kind: "saved", version: this.version, sheet: this.sheet };
+    const { saved, reason, stored } = saveChange(this.stored, op);
+    this.stored = stored;
+    const undo = stored.done.find((entry) => entry.id === op.id)?.undo;
+    return { kind: saved ? "saved" : "refused", reason, version: stored.version, sheet: stored.sheet, undo };
   }
 
   send = async (op: Op): Promise<SendResult> => {
@@ -37,13 +41,14 @@ class FakeServer {
     return this.mode === "loses replies" ? { kind: "offline" } : result;
   };
 
-  load = async (): Promise<Loaded | null> => {
+  load = async (): Promise<LoadResult> => {
     this.loads++;
-    return this.mode === "up" ? this.loaded() : null;
+    if (this.mode === "up") return { kind: "loaded", loaded: this.loaded() };
+    return { kind: this.mode === "login" ? "login" : "offline" };
   };
 
-  otherDevice(key: string) {
-    this.apply({ type: "use", key, id: crypto.randomUUID() });
+  otherDevice(what: string | Change) {
+    this.apply({ ...(typeof what === "string" ? { type: "use", key: what } : what), id: crypto.randomUUID() });
   }
 }
 
@@ -56,13 +61,16 @@ class FakeStorage {
 
 let server: FakeServer;
 let storage: FakeStorage;
-const open = () => new TrackerStore(server.loaded(), { send: server.send, load: server.load, storage });
+let visible = true;
+const open = () =>
+  new TrackerStore(server.loaded(), { send: server.send, load: server.load, storage, isVisible: () => visible });
 const settle = () => vi.advanceTimersByTimeAsync(1000);
 
 beforeEach(() => {
   vi.useFakeTimers();
   server = new FakeServer();
   storage = new FakeStorage();
+  visible = true;
 });
 afterEach(() => vi.useRealTimers());
 
@@ -179,7 +187,7 @@ describe("closing the app before a tap is saved", () => {
       throw new Error("blocked");
     };
     const store = new TrackerStore(server.loaded(), {
-      send: server.send, load: server.load, storage: { getItem: blocked, setItem: blocked, removeItem: blocked },
+      send: server.send, load: server.load, isVisible: () => true, storage: { getItem: blocked, setItem: blocked, removeItem: blocked },
     });
     store.run({ type: "use", key: "s2" });
     await settle();
@@ -276,6 +284,171 @@ describe("Undo", () => {
     store.undo();
     expect(store.getSnapshot().message).toBe("Nothing to undo");
     expect(store.getSnapshot().sheet.level).toBe(9);
+  });
+});
+
+describe("Undo on a device that was behind", () => {
+  const longRest: Change = { type: "rest", rest: "long" };
+  const lefts = (...keys: string[]) => keys.map((key) => left(server.sheet, key));
+
+  test("after a long rest, what the other device had used is used again", async () => {
+    const store = open();
+    for (const key of ["s2", "s2", "cd"]) server.otherDevice(key);
+    const before = lefts("s1", "s2", "s3", "cd", "hd");
+    store.run(longRest);
+    await settle();
+    store.undo();
+    await settle();
+    expect(lefts("s1", "s2", "s3", "cd", "hd")).toEqual(before);
+    expect(store.getSnapshot().sheet).toEqual(server.sheet);
+  });
+
+  test("after a long rest whose reply got lost, too", async () => {
+    const store = open();
+    for (const key of ["s2", "s2", "cd"]) server.otherDevice(key);
+    const before = server.sheet;
+    server.mode = "loses replies";
+    store.run(longRest);
+    await settle();
+    server.mode = "up";
+    store.undo();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(server.sheet).toEqual(before);
+    expect(store.getSnapshot()).toMatchObject({ sheet: before, saveState: "saved" });
+  });
+
+  test("after a long rest the other device had already taken, everything stays refilled", async () => {
+    const store = open();
+    server.otherDevice(longRest);
+    const rested = server.sheet;
+    store.run(longRest);
+    await settle();
+    store.undo();
+    await settle();
+    // The hit dice this second rest gave back are the only thing it can take away.
+    expect(lefts("s1", "s2", "s3", "cd")).toEqual(["s1", "s2", "s3", "cd"].map((key) => left(rested, key)));
+  });
+
+  test("a use that turns out to be refused gives nothing back", async () => {
+    const store = open();
+    server.otherDevice("s1");
+    store.run({ type: "use", key: "s1" });
+    store.undo();
+    await settle();
+    expect(lefts("s1")).toEqual([0]);
+    expect(store.getSnapshot()).toMatchObject({ message: "Level 1: none left", saveState: "saved", sheet: server.sheet });
+  });
+
+  test("an edit that turns out to be refused doesn't wipe the other device's change", async () => {
+    const store = open();
+    server.otherDevice("s2");
+    store.run({ type: "edit", base: 1, sheet: { ...zoro(), level: 9 } });
+    store.undo();
+    await settle();
+    expect(lefts("s2")).toEqual([1]);
+    expect(store.getSnapshot().message).toContain("Your edit wasn't saved");
+  });
+
+  test("an edit isn't put back over a change the other device made in the meantime", async () => {
+    const store = open();
+    store.run({ type: "edit", base: 1, sheet: { ...zoro(), level: 9 } });
+    await settle();
+    server.otherDevice("s2");
+    store.undo();
+    await settle();
+    expect([server.sheet.level, ...lefts("s2")]).toEqual([9, 1]);
+    expect(store.getSnapshot().message).toContain("other device");
+    // It's off the list, so Undo isn't stuck on it.
+    store.undo();
+    expect(store.getSnapshot().message).toBe("Nothing to undo");
+  });
+});
+
+test("an edit based on a tap that was then refused isn't saved", async () => {
+  const store = open();
+  server.otherDevice("s1");
+  store.run({ type: "use", key: "s1" });
+  const { sheet, version } = store.getSnapshot();
+  await settle();
+  store.run({ type: "edit", base: version, sheet: { ...sheet, level: 9 } });
+  await settle();
+  expect(server.sheet.level).toBe(8);
+  expect(store.getSnapshot().message).toContain("Your edit wasn't saved");
+});
+
+describe("two tabs in one browser", () => {
+  test("closing both without a connection loses no tap", async () => {
+    server.mode = "offline";
+    const [one, two] = [open(), open()];
+    one.run({ type: "use", key: "s2" });
+    two.run({ type: "use", key: "cd" });
+    await settle();
+    const again = open().getSnapshot().sheet;
+    expect([left(again, "s2"), left(again, "cd")]).toEqual([1, 1]);
+  });
+
+  test("one tab saving its tap keeps the other one's", async () => {
+    server.mode = "offline";
+    const [one, two] = [open(), open()];
+    one.run({ type: "use", key: "s2" });
+    await settle();
+    server.mode = "up";
+    two.run({ type: "use", key: "cd" });
+    await settle();
+    const again = open();
+    void again.refresh();
+    await settle();
+    expect([left(server.sheet, "s2"), left(server.sheet, "cd")]).toEqual([1, 1]);
+    expect(storage.items.size).toBe(0);
+  });
+});
+
+describe("when the newest numbers can't be loaded", () => {
+  test("says so, and tries again until it works", async () => {
+    const store = open();
+    server.otherDevice({ type: "rest", rest: "long" });
+    server.mode = "offline";
+    void store.refresh();
+    await settle();
+    expect(store.getSnapshot().saveState).toBe("old");
+    server.mode = "up";
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(store.getSnapshot()).toMatchObject({ saveState: "saved", sheet: server.sheet });
+    const loads = server.loads;
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(server.loads).toBe(loads);
+  });
+
+  test("the login ran out: says so and stops trying", async () => {
+    const store = open();
+    server.mode = "login";
+    void store.refresh();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(store.getSnapshot()).toMatchObject({ saveState: "login", message: "Log in again to see the newest numbers" });
+    expect(server.loads).toBe(1);
+  });
+
+  test("doesn't keep trying while the page is hidden", async () => {
+    const store = open();
+    server.mode = "offline";
+    void store.refresh();
+    await settle();
+    visible = false;
+    const loads = server.loads;
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(server.loads).toBe(loads);
+  });
+
+  test("a tap that gets saved brings the newest numbers too", async () => {
+    const store = open();
+    server.otherDevice("cd");
+    server.mode = "offline";
+    void store.refresh();
+    await settle();
+    server.mode = "up";
+    store.run({ type: "use", key: "s2" });
+    await settle();
+    expect(store.getSnapshot()).toMatchObject({ saveState: "saved", sheet: server.sheet });
   });
 });
 

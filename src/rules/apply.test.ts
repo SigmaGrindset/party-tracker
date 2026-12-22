@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { applyOp, harnessChoices, restHints, type Change } from "./apply";
+import { applyOp, applyUndo, harnessChoices, restHints, type Change } from "./apply";
 import { zoro } from "./cleric";
 import { leftOf, opSchema, type Sheet } from "./sheet";
 
@@ -74,15 +74,13 @@ describe("rests", () => {
   test("undoing a long rest puts every number back", () => {
     const before = zoro();
     const rested = ok(before, { type: "rest", rest: "long" });
-    expect(ok(rested.sheet, rested.undo as Change).sheet).toEqual(before);
+    expect(applyUndo(rested.sheet, rested.undo)).toEqual(before);
   });
 });
 
-describe("adjust, which Undo sends", () => {
-  test("stops at 0 and at the total, and ignores rows that are gone", () => {
-    expect(left(ok(make(8), { type: "adjust", by: { s1: -1, nope: 2 } }).sheet, "s1")).toEqual([4]);
-    expect(left(ok(make(8, { s1: 4 }), { type: "adjust", by: { s1: 3 } }).sheet, "s1")).toEqual([0]);
-  });
+test("undoing stops at 0 and at the total, and ignores rows that are gone", () => {
+  expect(left(applyUndo(make(8), { type: "adjust", by: { s1: -1, nope: 2 } }), "s1")).toEqual([4]);
+  expect(left(applyUndo(make(8, { s1: 4 }), { type: "adjust", by: { s1: 3 } }), "s1")).toEqual([0]);
 });
 
 describe("Harness Divine Power", () => {
@@ -165,7 +163,7 @@ describe("what the server accepts", () => {
     ["use", { id, type: "use", key: "s1" }],
     ["harness", { id, type: "harness", slotKey: "s1" }],
     ["rest", { id, type: "rest", rest: "short" }],
-    ["adjust", { id, type: "adjust", by: { s1: -1 } }],
+    ["undo", { id, type: "undo", of: "7c9e6679-7425-40de-944b-e07fc1f90ae7" }],
     ["edit", { id, type: "edit", base: 3, sheet: zoro() }],
   ])("%s", (_, op) => expect(opSchema.parse(op)).toEqual(op));
 
@@ -173,7 +171,7 @@ describe("what the server accepts", () => {
     ["an id that isn't a uuid", { id: "1", type: "use", key: "s1" }],
     ["an unknown type", { id, type: "cheat" }],
     ["an unknown rest", { id, type: "rest", rest: "nap" }],
-    ["a fractional adjust", { id, type: "adjust", by: { s1: 0.5 } }],
+    ["an undo that says what to give back", { id, type: "undo", by: { s1: -1 } }],
     ["an edit with a bad sheet", { id, type: "edit", base: 3, sheet: { ...zoro(), level: 99 } }],
   ])("not %s", (_, op) => expect(opSchema.safeParse(op).success).toBe(false));
 });

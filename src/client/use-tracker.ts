@@ -11,14 +11,15 @@ function createStores(start: Loaded) {
   const storage = deviceStorage();
   const notes = new NotesStore(start, { send: sendNotes, storage });
   const load = async () => {
-    const loaded = await loadCharacter();
-    if (loaded) notes.adopt(loaded.notes, loaded.notesVersion);
-    return loaded;
+    const result = await loadCharacter();
+    if (result.kind === "loaded") notes.adopt(result.loaded.notes, result.loaded.notesVersion);
+    return result;
   };
-  return { store: new TrackerStore(start, { send: sendOp, load, storage }), notes };
+  const isVisible = () => document.visibilityState === "visible";
+  return { store: new TrackerStore(start, { send: sendOp, load, storage, isVisible }), notes };
 }
 
-const WORST_FIRST: SaveState[] = ["login", "offline", "saving", "saved"];
+const WORST_FIRST: SaveState[] = ["login", "offline", "saving", "old", "saved"];
 
 /** The numbers and the notes. They get the newest ones when you come back to the page, never on a timer. */
 export function useTracker(start: Loaded) {

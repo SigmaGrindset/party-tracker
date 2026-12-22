@@ -5,14 +5,16 @@ export type Change =
   | { type: "use"; key: string }
   | { type: "harness"; slotKey: string }
   | { type: "rest"; rest: "short" | "long" }
-  /** Adds to what's spent. Only Undo sends this. */
-  | { type: "adjust"; by: Record<string, number> }
   /** base is the version the edit started from. The server checks it. */
   | { type: "edit"; base: number; sheet: Sheet };
 
-/** A change with its own id, so sending it twice counts once. */
-export type Op = Change & { id: string };
+/** Takes back an earlier change, named by its id. */
+export type TakeBack = { type: "undo"; of: string };
 
+/** A change with its own id, so sending it twice counts once. */
+export type Op = (Change | TakeBack) & { id: string };
+
+/** adjust adds to what's spent, so it leaves alone what happened since. */
 export type Undo = { type: "adjust"; by: Record<string, number> } | { type: "restore"; sheet: Sheet };
 
 export type Result = { ok: true; sheet: Sheet; message: string; undo: Undo } | { ok: false; reason: string };
@@ -90,6 +92,9 @@ function takeRest(sheet: Sheet, rest: "short" | "long"): Result {
   return { ok: true, sheet: rested, message: rest === "short" ? "Short rest done" : "Long rest done", undo: { type: "adjust", by } };
 }
 
+export const applyUndo = (sheet: Sheet, undo: Undo): Sheet =>
+  undo.type === "restore" ? undo.sheet : addSpent(sheet, undo.by);
+
 /** Every rule of the tracker. Runs in the browser for an instant answer and on the server for the real one. */
 export function applyOp(sheet: Sheet, change: Change): Result {
   switch (change.type) {
@@ -99,10 +104,6 @@ export function applyOp(sheet: Sheet, change: Change): Result {
       return spendHarness(sheet, change.slotKey);
     case "rest":
       return takeRest(sheet, change.rest);
-    case "adjust": {
-      const back = Object.fromEntries(Object.entries(change.by).map(([key, n]) => [key, -n]));
-      return { ok: true, sheet: addSpent(sheet, change.by), message: "Undone", undo: { type: "adjust", by: back } };
-    }
     case "edit":
       return { ok: true, sheet: setSpent(change.sheet, (t) => t.spent), message: "Saved", undo: { type: "restore", sheet } };
   }

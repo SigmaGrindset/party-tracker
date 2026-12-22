@@ -1,10 +1,10 @@
 import type { Op } from "@/rules/apply";
-import type { Loaded } from "@/rules/sheet";
-import type { SendResult } from "./tracker-store";
+import type { NotesSave } from "@/rules/saving";
+import type { LoadResult, SendResult } from "./tracker-store";
 
 export type NotesResult =
-  | { kind: "saved"; version: number }
-  | { kind: "conflict"; notes: string; version: number }
+  /** notes is what the server has now. After "saved" it can still differ, when the other device added something. */
+  | { kind: "saved" | "conflict"; notes: string; version: number }
   | { kind: "offline" }
   | { kind: "login" };
 
@@ -33,9 +33,10 @@ async function ask(url: string, method = "GET", data?: unknown) {
 
 const mustLogin = (status: number) => status === 401 || status === 403;
 
-export async function loadCharacter(): Promise<Loaded | null> {
+export async function loadCharacter(): Promise<LoadResult> {
   const reply = await ask("/api/sheet");
-  return reply?.status === 200 ? reply.json : null;
+  if (reply?.status === 200) return { kind: "loaded", loaded: reply.json };
+  return { kind: reply && mustLogin(reply.status) ? "login" : "offline" };
 }
 
 export async function sendOp(op: Op): Promise<SendResult> {
@@ -45,18 +46,21 @@ export async function sendOp(op: Op): Promise<SendResult> {
   if (reply.status === 409) return { kind: "refused", ...reply.json };
   if (mustLogin(reply.status)) return { kind: "login" };
   if (reply.status === 400) {
-    const loaded = await loadCharacter();
-    if (loaded) {
-      return { kind: "refused", reason: "That change couldn't be saved", version: loaded.version, sheet: loaded.sheet };
+    const now = await loadCharacter();
+    if (now.kind === "loaded") {
+      const { version, sheet } = now.loaded;
+      return { kind: "refused", reason: "That change couldn't be saved", version, sheet };
     }
   }
   return { kind: "offline" };
 }
 
-export async function sendNotes(notes: string, base: number): Promise<NotesResult> {
-  const reply = await ask("/api/notes", "PUT", { notes, base });
+export async function sendNotes(save: NotesSave): Promise<NotesResult> {
+  const reply = await ask("/api/notes", "PUT", save);
   if (!reply) return { kind: "offline" };
-  if (reply.status === 200) return { kind: "saved", version: reply.json.notesVersion };
-  if (reply.status === 409) return { kind: "conflict", notes: reply.json.notes, version: reply.json.notesVersion };
+  if (reply.status === 200 || reply.status === 409) {
+    const { notes, notesVersion: version } = reply.json;
+    return { kind: reply.status === 200 ? "saved" : "conflict", notes, version };
+  }
   return { kind: mustLogin(reply.status) ? "login" : "offline" };
 }

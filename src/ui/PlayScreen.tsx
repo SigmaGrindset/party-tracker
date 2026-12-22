@@ -12,7 +12,8 @@ const SAVE_LABELS: Record<SaveState, string> = {
   saved: "Saved",
   saving: "Saving",
   offline: "Not saved yet",
-  login: "Log in again to save",
+  old: "Numbers may be old",
+  login: "Logged out",
 };
 
 interface Props {

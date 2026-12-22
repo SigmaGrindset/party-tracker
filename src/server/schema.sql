@@ -6,5 +6,7 @@ create table if not exists characters (
   notes text not null default '',
   notes_version int not null default 1,
   recent_ops text[] not null default '{}',
+  undos jsonb not null default '[]',
+  note_saves text[] not null default '{}',
   updated_at timestamptz not null default now()
 );

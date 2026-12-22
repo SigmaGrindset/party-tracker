@@ -11,6 +11,7 @@ import * as sheet from "./sheet/route";
 const me = "player@example.com";
 const as: Record<string, string> = {};
 const url = "http://localhost:3100/api/x";
+const save = (text: unknown, more = {}) => ({ id: randomUUID(), notes: text, base: 1, tried: [], ...more });
 const use = () => ({ id: randomUUID(), type: "use", key: "s2" });
 
 const header = async (email: string, verified = true) =>
@@ -49,13 +50,13 @@ test("the owner saves a use, and is told when it can't be used", async () => {
 
   const refused = await postSheet(as.me, { id: randomUUID(), type: "use", key: "s5" });
   expect(refused.status).toBe(409);
-  expect(await refused.json()).toMatchObject({ reason: "Level 5: none left", version: 2, sheet: { name: "Zoro" } });
+  expect(await refused.json()).toMatchObject({ reason: "Level 5: none left", version: 3, sheet: { name: "Zoro" } });
 });
 
 test("the owner saves notes, and gets the newer ones back on a conflict", async () => {
-  const saved = await putNotes(as.me, { notes: "Aid", base: 1 });
-  expect([saved.status, await saved.json()]).toEqual([200, { notesVersion: 2 }]);
-  const conflict = await putNotes(as.me, { notes: "Bless", base: 1 });
+  const saved = await putNotes(as.me, save("Aid"));
+  expect([saved.status, await saved.json()]).toEqual([200, { notes: "Aid", notesVersion: 2 }]);
+  const conflict = await putNotes(as.me, save("Bless"));
   expect([conflict.status, await conflict.json()]).toEqual([409, { notes: "Aid", notesVersion: 2 }]);
 });
 
@@ -65,7 +66,7 @@ describe("everyone else is kept out", () => {
     ["unverified", 401],
     ["stranger", 403],
   ])("%s gets %i", async (who, status) => {
-    const replies = [await getSheet(as[who]), await postSheet(as[who], use()), await putNotes(as[who], { notes: "hi", base: 1 })];
+    const replies = [await getSheet(as[who]), await postSheet(as[who], use()), await putNotes(as[who], save("hi"))];
     expect(replies.map((r) => r.status)).toEqual([status, status, status]);
     for (const reply of replies) expect(await reply.text()).not.toContain("Zoro");
   });
@@ -80,9 +81,10 @@ test.each<[string, unknown]>([
 });
 
 test.each<[string, unknown]>([
-  ["too long", { notes: "x".repeat(50_001), base: 1 }],
-  ["no version", { notes: "hi" }],
-  ["not text", { notes: 5, base: 1 }],
+  ["too long", save("x".repeat(50_001))],
+  ["no version", save("hi", { base: undefined })],
+  ["no id", save("hi", { id: undefined })],
+  ["not text", save(5)],
 ])("bad notes are refused: %s", async (_, body) => {
   expect((await putNotes(as.me, body)).status).toBe(400);
 });

@@ -1,26 +1,42 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { saveNotesOn, type NotesSave, type StoredNotes } from "@/rules/saving";
 import type { NotesResult } from "./api";
 import { NotesStore } from "./notes-store";
 
-/** A server with one notes field, like the real one. */
+/** Keeps the notes in memory instead of a database. The rules are the real server's. */
 class Server {
-  notes = "Aid until 9";
-  version = 5;
-  mode: "up" | "offline" | "login" = "up";
+  stored: StoredNotes = { notes: "Aid until 9", notesVersion: 5, noteSaves: [] };
+  mode: "up" | "offline" | "login" | "loses replies" = "up";
   sent: string[] = [];
   gate: Promise<void> | null = null;
 
-  send = async (notes: string, base: number): Promise<NotesResult> => {
-    this.sent.push(notes);
+  get notes() {
+    return this.stored.notes;
+  }
+  get version() {
+    return this.stored.notesVersion;
+  }
+
+  otherDevice(notes: string) {
+    this.save({ id: crypto.randomUUID(), notes, base: this.version, tried: [] });
+  }
+
+  send = async (save: NotesSave): Promise<NotesResult> => {
+    this.sent.push(save.notes);
     await this.gate;
-    if (this.mode !== "up") return { kind: this.mode };
-    if (base !== this.version && notes !== this.notes) return { kind: "conflict", notes: this.notes, version: this.version };
-    if (notes !== this.notes) {
-      this.notes = notes;
-      this.version++;
+    if (this.mode === "loses replies") {
+      this.save(save);
+      return { kind: "offline" };
     }
-    return { kind: "saved", version: this.version };
+    if (this.mode !== "up") return { kind: this.mode };
+    return this.save(save);
   };
+
+  private save(save: NotesSave): NotesResult {
+    const { saved, stored } = saveNotesOn(this.stored, save);
+    this.stored = stored;
+    return { kind: saved ? "saved" : "conflict", notes: this.notes, version: this.version };
+  }
 }
 
 let server: Server;
@@ -32,7 +48,7 @@ const storage = {
 };
 const KEY = "tracker-notes:c1";
 const open = (deps = {}) =>
-  new NotesStore({ id: "c1", notes: server.notes, notesVersion: server.version }, { send: server.send, storage, ...deps });
+  new NotesStore({ id: "c1", ...server.stored }, { send: server.send, storage, ...deps });
 const wait = (seconds: number) => vi.advanceTimersByTimeAsync(seconds * 1000);
 
 beforeEach(() => {
@@ -131,14 +147,13 @@ describe("unsaved text survives", () => {
 
   test("closing the app, while the other device changed the notes", async () => {
     open().type("mine");
-    server.notes = "theirs";
-    server.version++;
+    server.otherDevice("theirs");
     const again = open();
     await again.flush();
     expect(server.notes).toBe("mine\n\n--- From your other device ---\ntheirs");
   });
 
-  test.each(["not json", "null", "{}", '{"text":5,"base":1}'])("broken storage: %s", (value) => {
+  test.each(["not json", "null", "{}", '{"text":5,"base":1}', '{"text":"x","base":1}'])("broken storage: %s", (value) => {
     saved.set(KEY, value);
     expect(open().getSnapshot()).toEqual({ text: "Aid until 9", saveState: "saved" });
   });
@@ -201,10 +216,7 @@ describe("without a connection", () => {
 });
 
 describe("when the other device changed the notes too", () => {
-  const theyWrite = (text: string) => {
-    server.notes = text;
-    server.version++;
-  };
+  const theyWrite = (text: string) => server.otherDevice(text);
 
   test("keeps both", async () => {
     const notes = open();
@@ -242,11 +254,97 @@ describe("when the other device changed the notes too", () => {
   );
 });
 
+describe("notes never clash with themselves", () => {
+  /** The text arrives, but this device never hears back. */
+  const loseReplies = () => (server.mode = "loses replies");
+  const theyAdd = (text: string) => server.otherDevice(server.notes + text);
+
+  test("when the app closed right after a save, and you type more next time", async () => {
+    const notes = open();
+    loseReplies();
+    notes.type("Aid on the party");
+    await notes.flush();
+    server.mode = "up";
+    const again = open();
+    expect(again.getSnapshot()).toEqual({ text: "Aid on the party", saveState: "saved" });
+    expect(saved.has(KEY)).toBe(false);
+    again.type("Aid on the party, 5 hours");
+    await wait(1);
+    expect(server.notes).toBe("Aid on the party, 5 hours");
+  });
+
+  test("when a reply got lost and you kept typing", async () => {
+    const notes = open();
+    loseReplies();
+    notes.type("Aid");
+    await wait(1);
+    notes.type("Aid, Bless");
+    server.mode = "up";
+    await wait(4);
+    expect(server.notes).toBe("Aid, Bless");
+    expect(notes.getSnapshot()).toEqual({ text: "Aid, Bless", saveState: "saved" });
+  });
+
+  test("when the app closed with newer text while a save was on its way", async () => {
+    const notes = open();
+    loseReplies();
+    let openGate = () => {};
+    server.gate = new Promise((resolve) => (openGate = resolve));
+    notes.type("Aid");
+    void notes.flush();
+    notes.type("Aid, Bless");
+    openGate();
+    await wait(0);
+    server.mode = "up";
+    expect(server.notes).toBe("Aid");
+    const again = open();
+    await again.flush();
+    expect(server.notes).toBe("Aid, Bless");
+  });
+
+  test("when the save arrived, the app closed, and the other device added to it", async () => {
+    const notes = open();
+    loseReplies();
+    notes.type("Aid");
+    await notes.flush();
+    server.mode = "up";
+    theyAdd(", Bless");
+    const again = open();
+    expect(again.getSnapshot()).toEqual({ text: "Aid, Bless", saveState: "saved" });
+    await again.flush();
+    expect(server.notes).toBe("Aid, Bless");
+  });
+
+  test("when the save arrived, the reply got lost, and the other device added to it", async () => {
+    const notes = open();
+    loseReplies();
+    notes.type("Aid");
+    await wait(1);
+    server.mode = "up";
+    theyAdd(", Bless");
+    await wait(4);
+    expect(server.notes).toBe("Aid, Bless");
+    expect(notes.getSnapshot()).toEqual({ text: "Aid, Bless", saveState: "saved" });
+  });
+});
+
+test("typing it back to how it was, after a save that arrived without an answer", async () => {
+  const notes = open();
+  server.mode = "loses replies";
+  notes.type("oops");
+  await wait(1);
+  server.mode = "up";
+  notes.type("Aid until 9");
+  expect(notes.getSnapshot().saveState).not.toBe("saved");
+  await wait(4);
+  expect(server.notes).toBe("Aid until 9");
+  expect(notes.getSnapshot()).toEqual({ text: "Aid until 9", saveState: "saved" });
+});
+
 describe("adopt", () => {
   test("shows newer notes and saves on top of them", async () => {
     const notes = open();
-    server.notes = "from the phone";
-    server.version = 6;
+    server.otherDevice("from the phone");
     notes.adopt("from the phone", 6);
     expect(notes.getSnapshot().text).toBe("from the phone");
     notes.type("from the phone, and me");
