@@ -105,6 +105,8 @@ body:has([data-at=app]) .veil,body:has([data-at=front]) .read{opacity:1}
 .note{position:relative;flex:1;display:flex;flex-direction:column;padding:32px 36px 28px;color:#33241C;background:url(/scene/parchment.webp) center/100% 100% no-repeat;margin:-4px -6px -6px;filter:drop-shadow(0 8px 16px rgba(4,3,18,.55))}
 .note label{font:600 25px/1 var(--head);color:#5A2A22}
 .note textarea{flex:1;width:100%;min-height:84px;margin-top:6px;padding:4px 0;border:0;background:none;resize:none;font:500 19px/1.42 var(--head);color:#33241C;outline-offset:6px}
+.note textarea::placeholder{color:#7A6248}
+.note textarea{field-sizing:content;max-height:340px}
 .note textarea:focus-visible{outline:2px solid rgba(90,42,34,.5)}
 
 /* bottom actions */

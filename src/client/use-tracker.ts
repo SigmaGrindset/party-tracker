@@ -2,31 +2,54 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Loaded } from "@/rules/sheet";
-import { loadCharacter, sendOp } from "./api";
+import { loadCharacter, sendNotes, sendOp } from "./api";
+import { NotesStore } from "./notes-store";
 import { deviceStorage } from "./storage";
-import { TrackerStore } from "./tracker-store";
+import { TrackerStore, type SaveState } from "./tracker-store";
 
-/** The tracker's store. It gets the newest numbers when you come back to the page, never on a timer. */
+function createStores(start: Loaded) {
+  const storage = deviceStorage();
+  const notes = new NotesStore(start, { send: sendNotes, storage });
+  const load = async () => {
+    const loaded = await loadCharacter();
+    if (loaded) notes.adopt(loaded.notes, loaded.notesVersion);
+    return loaded;
+  };
+  return { store: new TrackerStore(start, { send: sendOp, load, storage }), notes };
+}
+
+const WORST_FIRST: SaveState[] = ["login", "offline", "saving", "saved"];
+
+/** The numbers and the notes. They get the newest ones when you come back to the page, never on a timer. */
 export function useTracker(start: Loaded) {
-  const [store] = useState(() => new TrackerStore(start, { send: sendOp, load: loadCharacter, storage: deviceStorage() }));
-  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
+  const [{ store, notes }] = useState(() => createStores(start));
+  const tracker = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
+  const written = useSyncExternalStore(notes.subscribe, notes.getSnapshot, notes.getServerSnapshot);
 
   useEffect(() => {
-    const refresh = () => void store.refresh();
-    const whenVisible = () => document.visibilityState === "visible" && refresh();
+    const saveNotes = () => void notes.flush();
+    const refresh = () => {
+      saveNotes();
+      void store.refresh();
+    };
+    const whenVisibleOrHidden = () => (document.visibilityState === "visible" ? refresh() : saveNotes());
     const whenRestored = (event: PageTransitionEvent) => event.persisted && refresh();
-    if (store.getSnapshot().saveState !== "saved") refresh();
+    if (store.getSnapshot().saveState !== "saved") void store.refresh();
+    saveNotes();
     window.addEventListener("focus", refresh);
     window.addEventListener("online", refresh);
     window.addEventListener("pageshow", whenRestored);
-    document.addEventListener("visibilitychange", whenVisible);
+    window.addEventListener("pagehide", saveNotes);
+    document.addEventListener("visibilitychange", whenVisibleOrHidden);
     return () => {
       window.removeEventListener("focus", refresh);
       window.removeEventListener("online", refresh);
       window.removeEventListener("pageshow", whenRestored);
-      document.removeEventListener("visibilitychange", whenVisible);
+      window.removeEventListener("pagehide", saveNotes);
+      document.removeEventListener("visibilitychange", whenVisibleOrHidden);
     };
-  }, [store]);
+  }, [store, notes]);
 
-  return { store, ...snapshot };
+  const saveState = WORST_FIRST.find((state) => state === tracker.saveState || state === written.saveState)!;
+  return { store, notes, ...tracker, text: written.text, saveState };
 }

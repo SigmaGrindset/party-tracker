@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { useTracker } from "@/client/use-tracker";
 import type { Loaded, Sheet } from "@/rules/sheet";
 import { EditScreen } from "./EditScreen";
+import { Notes } from "./Notes";
 import { PlayScreen } from "./PlayScreen";
 
 export function Tracker({ start, email }: { start: Loaded; email: string }) {
-  const { store, sheet, version, saveState, message } = useTracker(start);
+  const { store, notes, sheet, version, saveState, message, text } = useTracker(start);
   // The numbers an edit starts from. New ones that arrive in the meantime don't touch it.
   const [edit, setEdit] = useState<{ sheet: Sheet; version: number } | null>(null);
   const [edited, setEdited] = useState(false);
@@ -36,6 +37,7 @@ export function Tracker({ start, email }: { start: Loaded; email: string }) {
           saveState={saveState}
           message={message}
           email={email}
+          notes={<Notes store={notes} text={text} />}
           focusEdit={edited}
           onEdit={() => {
             setEdit({ sheet, version });

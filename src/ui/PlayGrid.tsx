@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { leftOf, maxOf, type Sheet, type Tracker } from "@/rules/sheet";
 import { Icon } from "./Icon";
 import { Pips } from "./Pips";
@@ -77,7 +77,7 @@ function Ability({ row, level, onUse }: RowProps) {
 }
 
 /** What you need while playing: how much is left, and a Use button for each. */
-export function PlayGrid({ sheet, onUse }: { sheet: Sheet; onUse: (row: Tracker) => void }) {
+export function PlayGrid({ sheet, onUse, children }: { sheet: Sheet; onUse: (row: Tracker) => void; children: ReactNode }) {
   const { level } = sheet;
   const of = (group: Tracker["group"]) => sheet.trackers.filter((t) => t.group === group && maxOf(t, level) > 0);
   const slots = of("slot");
@@ -108,6 +108,7 @@ export function PlayGrid({ sheet, onUse }: { sheet: Sheet; onUse: (row: Tracker)
             {other.map((row) => <Ability key={row.key} row={row} level={level} onUse={onUse} />)}
           </div>
         )}
+        {children}
       </div>
     </main>
   );
