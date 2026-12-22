@@ -39,7 +39,8 @@ async function inTransaction<T>(work: (client: PoolClient) => Promise<T>): Promi
 
 export async function loadCharacter(email: string): Promise<Loaded | null> {
   const { rows } = await getPool().query<Loaded>(
-    `select id, version, sheet, notes, notes_version as "notesVersion" from characters where owner_email = $1`,
+    `select id, version, sheet, notes, notes_version as "notesVersion", recent_ops as "recentOps"
+     from characters where owner_email = $1`,
     [email.toLowerCase()],
   );
   return rows[0] ?? null;

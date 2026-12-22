@@ -34,6 +34,7 @@ test("the same tap sent twice counts once", async () => {
   const tap = op({ type: "use", key: "s2" });
   const first = await saveOp(me, tap);
   const second = await saveOp(me, tap);
+  expect((await loadCharacter(me))!.recentOps).toEqual([tap.id]);
   expect(second).toEqual(first);
   expect(spent((await loadCharacter(me))!.sheet, "s2")).toBe(2);
 });

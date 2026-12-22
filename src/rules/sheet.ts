@@ -35,6 +35,8 @@ export interface Loaded {
   sheet: Sheet;
   notes: string;
   notesVersion: number;
+  /** Ids of the newest saved changes, so a device knows which of its waiting ones already arrived. */
+  recentOps: string[];
 }
 
 export const MAX_LEVEL = 20;
